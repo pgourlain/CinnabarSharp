@@ -4,6 +4,11 @@ All notable changes to CinnabarSharp. The format follows [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [0.9.9] - 2027-01-01
+
+### Added
+- Photo › Comic Page: the selected panel shows an arrow toward each neighbouring panel (sideways, up, down or diagonally). Click one to trade the two photos, with their zoom and framing; into an empty panel the photo just moves. The selection follows the photo.
+
 ## [0.9.8] - 2026-10-24
 
 ### Added
