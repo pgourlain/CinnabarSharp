@@ -150,6 +150,7 @@ public partial class MainWindow : Window, IViewportService
         CinnabarSharp.Core.Tools.ToolCursor.ResizeAntiDiagonal => new Cursor(StandardCursorType.TopRightCorner),
         CinnabarSharp.Core.Tools.ToolCursor.Rotate => new Cursor(StandardCursorType.Hand),
         CinnabarSharp.Core.Tools.ToolCursor.Text => new Cursor(StandardCursorType.Ibeam),
+        CinnabarSharp.Core.Tools.ToolCursor.Hand => new Cursor(StandardCursorType.Hand),
         // The comic page gets the mouse, not the selected tool: no text or drawing cursor.
         _ when vm.IsComicMode => null,
         _ when vm.SelectedTool.IsText => new Cursor(StandardCursorType.Ibeam),

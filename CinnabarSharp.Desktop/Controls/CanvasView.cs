@@ -315,7 +315,27 @@ public class CanvasView : Control
                 context.DrawRectangle(SelectedHandleBrush, SelectedHandlePen, new Rect(P(handle) - new Point(5, 5), new Size(10, 10)));
             if (overlay.RotateHandle is { } rotateHandle)
                 DrawRotateIcon(context, P(rotateHandle));
+            foreach (var arrow in overlay.Arrows)
+                DrawArrowButton(context, arrow, scale);
         }
+    }
+
+    /// <summary>A round accent-colored button with a white arrow pointing where the click leads.</summary>
+    private static void DrawArrowButton(DrawingContext context, Core.Tools.OverlayArrow arrow, double scale)
+    {
+        var c = arrow.CenterOnScreen(scale);
+        var center = new Point(c.X, c.Y);
+        const double radius = Core.Tools.OverlayArrow.Radius;
+        context.DrawEllipse(EmphasisBrush, new Pen(Brushes.White, 2), center, radius, radius);
+
+        var length = Math.Sqrt(arrow.Dx * arrow.Dx + arrow.Dy * arrow.Dy);
+        var direction = new Avalonia.Vector(arrow.Dx / length, arrow.Dy / length);
+        var across = new Avalonia.Vector(-direction.Y, direction.X);
+        var pen = new Pen(Brushes.White, 2.5, lineCap: PenLineCap.Round);
+        var tip = center + direction * 6;
+        context.DrawLine(pen, center - direction * 6, tip);
+        context.DrawLine(pen, tip, tip - direction * 5 + across * 5);
+        context.DrawLine(pen, tip, tip - direction * 5 - across * 5);
     }
 
     /// <summary>Two curved, blended arrows forming a rotate symbol, centered on <paramref name="center"/>.</summary>

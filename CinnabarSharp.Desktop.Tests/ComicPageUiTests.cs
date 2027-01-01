@@ -107,6 +107,47 @@ public sealed class ComicPageUiTests : IDisposable
         Assert.NotNull(dialog);
     }
 
+    [AvaloniaFact]
+    public async Task Arrows_on_the_selected_panel_trade_its_photo_with_a_neighbour()
+    {
+        await OpenTwoImages();
+        _h.Dialogs.ComicPageAnswer = comic =>
+        {
+            comic.SelectedLayout = comic.Layouts.First(l => l.Name == "2 × 2 grid");
+            return true;
+        };
+        await Vm.ComicPageCommand.ExecuteAsync(null);
+        var tool = Vm.Comic!.Tool!;
+        var first = tool.Contents[0]!.Source;
+        var second = tool.Contents[1]!.Source;
+
+        // Right, below and diagonal neighbours: one arrow each.
+        Assert.Equal([(1, 0), (0, 1), (1, 1)], Vm.Overlay!.Arrows.Select(a => (a.Dx, a.Dy)));
+
+        void Click(int dx, int dy)
+        {
+            var scale = Doc.Workspace.Scale;
+            var center = Vm.Overlay!.Arrows.Single(a => a.Dx == dx && a.Dy == dy).CenterOnScreen(scale);
+            Drag(center.X / scale, center.Y / scale, center.X / scale, center.Y / scale);
+        }
+
+        Click(1, 0); // the two photos trade places, the selection follows
+        Assert.Equal(1, tool.Selected);
+        Assert.Same(first, tool.Contents[1]!.Source);
+        Assert.Same(second, tool.Contents[0]!.Source);
+        _h.Capture("103-comic-page-arrows");
+
+        Click(-1, 1); // diagonally, into an empty panel
+        Assert.Equal(2, tool.Selected);
+        Assert.Same(first, tool.Contents[2]!.Source);
+        Assert.Null(tool.Contents[1]);
+
+        // An empty panel has nothing to move.
+        tool.Select(1);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Empty(Vm.Overlay!.Arrows);
+    }
+
     [AvaloniaTheory]
     [InlineData("Pan")]
     [InlineData("Zoom")]

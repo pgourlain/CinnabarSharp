@@ -279,6 +279,9 @@ public sealed record ToolOverlay
     /// <summary>Highlighted areas, e.g. selected text.</summary>
     public IReadOnlyList<RectangleD> Highlights { get; init; } = [];
 
+    /// <summary>Round buttons with an arrow, e.g. to move a comic panel's photo to a neighbouring panel.</summary>
+    public IReadOnlyList<OverlayArrow> Arrows { get; init; } = [];
+
     /// <summary>Handles that are selected: drawn filled with the accent color and a little larger than the others.</summary>
     public IReadOnlyList<PointD> SelectedHandles { get; init; } = [];
 
@@ -300,6 +303,30 @@ public sealed record ToolOverlay
 
 /// <summary>Straight-alpha BGRA pixels drawn stretched over <paramref name="Area"/> (image coordinates).</summary>
 public sealed record OverlayPicture(byte[] Bgra, int Width, int Height, RectangleD Area);
+
+/// <summary>
+/// A round button pointing in one of 8 directions (<paramref name="Dx"/>, <paramref name="Dy"/> are -1, 0 or 1).
+/// <paramref name="Anchor"/> (image coordinates) is on the side or corner it points to; the button is drawn just inside,
+/// with the same size on screen at every zoom.
+/// </summary>
+public sealed record OverlayArrow(PointD Anchor, int Dx, int Dy)
+{
+    /// <summary>Radius of the button, in screen pixels.</summary>
+    public const double Radius = 12;
+
+    private const double Inset = Radius + 6;
+
+    /// <summary>The button's center in screen pixels at a zoom of <paramref name="scale"/>.</summary>
+    public PointD CenterOnScreen(double scale) => new(Anchor.X * scale - Dx * Inset, Anchor.Y * scale - Dy * Inset);
+
+    /// <summary>Whether <paramref name="point"/> (image coordinates) is on the button at this zoom.</summary>
+    public bool Contains(PointD point, double scale)
+    {
+        var center = CenterOnScreen(scale);
+        var (x, y) = (point.X * scale - center.X, point.Y * scale - center.Y);
+        return x * x + y * y <= Radius * Radius;
+    }
+}
 
 /// <summary>Mouse cursor a tool asks for over a point (e.g. resize arrows over a handle).</summary>
 public enum ToolCursor
@@ -324,6 +351,9 @@ public enum ToolCursor
 
     /// <summary>Over editable text (I-beam).</summary>
     Text,
+
+    /// <summary>Over a button drawn on the canvas.</summary>
+    Hand,
 }
 
 public interface IOverlayTool : ITool

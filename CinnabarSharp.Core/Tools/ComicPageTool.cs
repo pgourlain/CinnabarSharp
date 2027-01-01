@@ -5,7 +5,8 @@ using CinnabarSharp.Core.Photo;
 namespace CinnabarSharp.Core.Tools;
 
 /// <summary>
-/// Edits a comic page on its document: click a panel to select it, drag inside it to move the photo in the panel, drag
+/// Edits a comic page on its document: click a panel to select it, drag inside it to move the photo in the panel, click one
+/// of its arrows to trade places with a neighbouring panel, drag
 /// the gutter between panels to resize them.
 /// The page itself is drawn from <see cref="Preview"/> (computed by the caller with <see cref="ComicPage.Compose"/>);
 /// the document's pixels only change when the caller applies it. Not in the toolbox: the Page de BD mode uses it.
@@ -17,6 +18,7 @@ public sealed class ComicPageTool(ComicLayout layout, ComicPageOptions options, 
     private PointD _dragStart;
     private PointD _centerAtStart;
     private Divider? _divider;
+    private bool _arrowClicked;
 
     /// <summary>The smallest width or height a panel keeps when its divider is dragged, as a fraction of the page.</summary>
     public const double MinPanelSize = 0.05;
@@ -129,8 +131,88 @@ public sealed class ComicPageTool(ComicLayout layout, ComicPageOptions options, 
         Changed?.Invoke();
     }
 
+    // ---- Arrows: the selected photo trades places with a neighbour's ----
+
+    /// <summary>
+    /// One arrow per panel touching the selected one (by a side or a corner), when the selected panel has a photo.
+    /// </summary>
+    private IEnumerable<(int Panel, OverlayArrow Arrow)> MoveArrows()
+    {
+        var panels = Layout.Panels;
+        if (Selected < 0 || Selected >= panels.Count || Selected >= _contents.Count || _contents[Selected] is null)
+            yield break;
+        var rects = PanelRects;
+        var (from, own) = (panels[Selected], rects[Selected]);
+        for (var i = 0; i < panels.Count; i++)
+        {
+            if (i == Selected)
+                continue;
+            var to = panels[i];
+            var dx = Side(from.X, from.X + from.Width, to.X, to.X + to.Width);
+            var dy = Side(from.Y, from.Y + from.Height, to.Y, to.Y + to.Height);
+            // Null: the panels are apart. Both 0: they cover each other (no layout does that).
+            if (dx is not { } x || dy is not { } y || (x == 0 && y == 0))
+                continue;
+            var other = rects[i];
+            // On the side or corner facing the neighbour; along a side, in the middle of what the two panels share.
+            var anchor = new PointD(
+                Along(x, own.X, own.X + own.Width, other.X, other.X + other.Width),
+                Along(y, own.Y, own.Y + own.Height, other.Y, other.Y + other.Height));
+            yield return (i, new OverlayArrow(anchor, x, y));
+        }
+
+        // -1: the other ends where this one starts; 1: starts where it ends; 0: they share a stretch; null: apart.
+        static int? Side(double start, double end, double otherStart, double otherEnd) =>
+            Math.Abs(otherEnd - start) < Eps ? -1
+            : Math.Abs(otherStart - end) < Eps ? 1
+            : Math.Min(end, otherEnd) - Math.Max(start, otherStart) > Eps ? 0
+            : null;
+
+        static double Along(int side, int start, int end, int otherStart, int otherEnd) => side switch
+        {
+            < 0 => start,
+            > 0 => end,
+            _ => (Math.Max(start, otherStart) + Math.Min(end, otherEnd)) / 2.0,
+        };
+    }
+
+    private int? ArrowAt(ImageDocument document, PointD point)
+    {
+        foreach (var (panel, arrow) in MoveArrows())
+            if (arrow.Contains(point, document.Workspace.Scale))
+                return panel;
+        return null;
+    }
+
+    /// <summary>
+    /// Exchanges the photos of two panels, each with its zoom, framing and stretch (an empty panel just receives the
+    /// other's). The selection follows the photo of <paramref name="from"/>.
+    /// </summary>
+    public void SwapPanels(int from, int to)
+    {
+        var count = Layout.Panels.Count;
+        if (from == to || from < 0 || to < 0 || from >= count || to >= count)
+            return;
+        while (_contents.Count < count)
+            _contents.Add(null);
+        (_contents[from], _contents[to]) = (_contents[to], _contents[from]);
+        Selected = to;
+        Changed?.Invoke();
+        SelectionChanged?.Invoke();
+    }
+
     public void OnPointerDown(ImageDocument document, ToolPointer pointer)
     {
+        // The second click of a quick pair on an arrow must not open the file picker of the panel left behind.
+        var afterArrow = _arrowClicked;
+        _arrowClicked = false;
+        if (ArrowAt(document, pointer.Position) is { } neighbour)
+        {
+            _arrowClicked = true;
+            _dragged = -1;
+            SwapPanels(Selected, neighbour);
+            return;
+        }
         if (pointer.ClickCount < 2 && DividerAt(pointer.Position) is { } divider)
         {
             _divider = divider;
@@ -141,7 +223,7 @@ public sealed class ComicPageTool(ComicLayout layout, ComicPageOptions options, 
         if (panel < 0)
             return;
         Select(panel);
-        if (pointer.ClickCount >= 2)
+        if (pointer.ClickCount >= 2 && !afterArrow)
         {
             _dragged = -1;
             PanelActivated?.Invoke(panel);
@@ -296,11 +378,13 @@ public sealed class ComicPageTool(ComicLayout layout, ComicPageOptions options, 
             Picture = Preview is { } preview && preview.Area == page ? preview : null,
             Frame = selected,
             EmphasizeFrame = true,
+            Arrows = [.. MoveArrows().Select(a => a.Arrow)],
         };
     }
 
     public ToolCursor CursorAt(ImageDocument document, PointD point) =>
-        DividerAt(point) is { } divider
+        ArrowAt(document, point) is not null ? ToolCursor.Hand
+        : DividerAt(point) is { } divider
             ? divider.Vertical ? ToolCursor.ResizeHorizontal : ToolCursor.ResizeVertical
             : PanelAt(point) is var panel and >= 0 && panel < _contents.Count && _contents[panel] is { Stretch: false }
                 ? ToolCursor.Move
